@@ -14,7 +14,10 @@ on:
 jobs:
   ipa:
     name: Build FOMOAI.ipa
-    runs-on: macos-15
+    # Intel image on purpose: the arm64 macOS pool is heavily oversubscribed and
+    # jobs there can sit queued for ages ("capacity constraints"). Building for
+    # iOS is architecture-independent anyway, so the cheaper queue is the win.
+    runs-on: macos-15-intel
     timeout-minutes: 40
 
     steps:
