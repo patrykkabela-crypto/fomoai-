@@ -35,14 +35,21 @@ struct HomeView: View {
             .sheet(isPresented: $showConnections) {
                 ConnectionsView()
             }
-            .alert("Go live with real money?", isPresented: $showLiveConfirm) {
+            .alert(model.usePaper ? "Turn off simulation?" : "Go live with real money?", isPresented: $showLiveConfirm) {
                 Button("Cancel", role: .cancel) {}
-                Button("Go live", role: .destructive) {
-                    model.settings.dryRun = false
-                    model.showToast("Live mode on. Risk limits still apply.")
+                if model.usePaper {
+                    Button("Send to paper") {
+                        model.settings.dryRun = false
+                        model.showToast("Simulation off. Orders go to Alpaca paper.")
+                    }
+                } else {
+                    Button("Go live", role: .destructive) {
+                        model.settings.dryRun = false
+                        model.showToast("Live mode on. Risk limits still apply.")
+                    }
                 }
             } message: {
-                Text("The bot will send market orders to your \(model.usePaper ? "paper" : "live") Alpaca account. Start small.")
+                Text("\(model.botEngine == .ai ? "The AI bot" : "The copy engine") will send market orders to your \(model.usePaper ? "paper" : "live") Alpaca account. Start small.")
             }
         }
     }
@@ -295,9 +302,19 @@ struct HomeView: View {
                         .foregroundStyle(Color.textSecondary)
                 }
                 Spacer()
-                Toggle("", isOn: $bound.settings.dryRun)
-                    .labelsHidden()
-                    .tint(.lime)
+                Toggle("", isOn: Binding(
+                    get: { model.settings.dryRun },
+                    set: { value in
+                        if value {
+                            model.settings.dryRun = true
+                        } else {
+                            // Going live always needs an explicit confirmation.
+                            showLiveConfirm = true
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .tint(.lime)
             }
 
             if model.botEngine == .ai {

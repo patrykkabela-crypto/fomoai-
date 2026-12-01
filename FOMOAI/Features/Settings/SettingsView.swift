@@ -220,6 +220,7 @@ struct SettingsRow: View {
 
 struct CopyRulesView: View {
     @Environment(AppModel.self) private var model
+    @State private var confirmLive = false
 
     var body: some View {
         @Bindable var model = model
@@ -228,8 +229,17 @@ struct CopyRulesView: View {
             Section {
                 Toggle("Auto-copy new trades", isOn: $model.settings.enabled)
                     .tint(.lime)
-                Toggle("Simulation mode", isOn: $model.settings.dryRun)
-                    .tint(.lime)
+                Toggle("Simulation mode", isOn: Binding(
+                    get: { model.settings.dryRun },
+                    set: { value in
+                        if value {
+                            model.settings.dryRun = true
+                        } else {
+                            confirmLive = true
+                        }
+                    }
+                ))
+                .tint(.lime)
             } footer: {
                 Text("Simulation logs every copy without sending an order. Risk limits apply in both modes.")
                     .font(.system(size: 10))
@@ -324,6 +334,16 @@ struct CopyRulesView: View {
         .background(AppBackground())
         .navigationTitle("Copy rules")
         .navigationBarTitleDisplayMode(.inline)
+        .alert(model.usePaper ? "Turn off simulation?" : "Go live with real money?", isPresented: $confirmLive) {
+            Button("Cancel", role: .cancel) {}
+            if model.usePaper {
+                Button("Send to paper") { model.settings.dryRun = false }
+            } else {
+                Button("Go live", role: .destructive) { model.settings.dryRun = false }
+            }
+        } message: {
+            Text("Orders will go to your \(model.usePaper ? "paper" : "live") Alpaca account. Risk limits still apply.")
+        }
     }
 
     private func slider(
