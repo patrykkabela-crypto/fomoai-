@@ -127,7 +127,8 @@ final class AppModel {
     init() {
         let storedSettings = Persist.load(StoreKey.settings, as: CopySettings.self, default: .standard)
         let storedFollows = Persist.load(StoreKey.follows, as: [String: FollowConfig].self, default: [:])
-        let storedMode = Persist.load(StoreKey.mode, as: ConnectorMode.self, default: .demo)
+        // Real data by default. Demo has to be picked on purpose.
+        let storedMode = Persist.load(StoreKey.mode, as: ConnectorMode.self, default: .hyperliquid)
         let storedAI = Persist.load(StoreKey.aiConfig, as: AIConfig.self, default: .standard)
         let storedBridge = Persist.load(StoreKey.bridgeConfig, as: BridgeConfig.self, default: .standard)
         let storedImportedTraders = Persist.load(StoreKey.importedTraders, as: [Trader].self, default: [])
@@ -1005,11 +1006,14 @@ final class AppModel {
     }
 
     func disconnectFOMO() {
-        connectorMode = .demo
+        // Fall back to the real-data connector, never to the demo book.
+        connectorMode = .hyperliquid
         importedTraders = []
         importedTrades = []
         wallets = []
         followConfigs = [:]
+        traders = []
+        signals = []
         showToast("FOMO data cleared.")
     }
 

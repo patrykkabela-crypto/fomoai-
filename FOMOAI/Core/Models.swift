@@ -17,34 +17,39 @@ enum TraderSource: String, Codable, Hashable {
 }
 
 enum ConnectorMode: String, Codable, CaseIterable, Hashable, Identifiable {
-    case demo, hyperliquid, imported, bridge
+    // Real data first: `.hyperliquid` is the default and the first choice users
+    // see, `.demo` is a sandbox for testing the UI and is never preselected.
+    case hyperliquid, imported, bridge, demo
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .demo: return "FOMO Demo Feed"
         case .hyperliquid: return "FOMO Wallets · Hyperliquid"
         case .imported: return "Import from FOMO"
         case .bridge: return "FOMO API Bridge"
+        case .demo: return "Demo · simulated data"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .demo: return "Simulated traders and live trades. Best way to try the bot."
         case .hyperliquid: return "Watch real FOMO trader wallets and copy their live perp fills."
         case .imported: return "Paste trades, import a CSV/JSON, or scan a screenshot."
         case .bridge: return "Connect your own endpoint that mirrors your FOMO data."
+        case .demo: return "Fake traders and fake fills, for testing the UI. No real data is used."
         }
     }
 
+    /// Demo is an explicit opt-in sandbox, never a default.
+    var isDemo: Bool { self == .demo }
+
     var icon: String {
         switch self {
-        case .demo: return "sparkles"
         case .hyperliquid: return "bolt.horizontal.circle.fill"
         case .imported: return "square.and.arrow.down"
         case .bridge: return "link"
+        case .demo: return "sparkles"
         }
     }
 }

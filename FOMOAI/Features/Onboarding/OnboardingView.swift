@@ -88,7 +88,7 @@ struct OnboardingView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Text(page < 2 ? "Continue" : "Start copying")
+                    Text(page < 2 ? "Continue" : "Start the bot")
                     Image(systemName: page < 2 ? "arrow.right" : "bolt.fill")
                 }
             }
@@ -313,7 +313,7 @@ private struct FomoSetupPage: View {
                     .buttonStyle(.plain)
                 }
 
-                Text("Demo mode is on by default and copies simulated traders in simulation mode, so nothing can hit a real account.")
+                Text("The bot reads real FOMO trader wallets on Hyperliquid, which publishes every fill publicly. Add a wallet in Settings and it mirrors that trader's new positions. Demo mode is a fake sandbox — only for testing the UI.")
                     .font(.system(size: 11))
                     .foregroundStyle(Color.textSecondary.opacity(0.85))
             }
