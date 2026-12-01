@@ -1,0 +1,12 @@
+# Keep shell scripts and CI config LF so they run unchanged on Linux runners,
+# even when the repo is checked out on Windows with autocrlf.
+*.sh       text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.pbxproj  text eol=lf
+*.xcscheme text eol=lf
+
+# Binaries
+*.png binary
+*.ipa binary
+*.car binary

@@ -1,0 +1,61 @@
+name: Build unsigned IPA
+
+# Builds FOMOAI.ipa on a macOS runner (no Apple Developer account needed) and
+# uploads it as a downloadable artifact. Download the artifact zip, then install
+# the .ipa with Sideloadly / AltStore, which re-signs it with your Apple ID.
+#
+# Trigger it manually from the Actions tab, or push to main.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  ipa:
+    name: Build FOMOAI.ipa
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -list -project FOMOAI.xcodeproj
+
+      - name: Build (Release, unsigned)
+        run: |
+          xcodebuild \
+            -project FOMOAI.xcodeproj \
+            -scheme FOMOAI \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/FOMOAI.app"
+          test -d "$APP"
+          mkdir -p out/Payload
+          cp -R "$APP" out/Payload/
+          cd out
+          zip -qry FOMOAI-unsigned.ipa Payload
+          shasum -a 256 FOMOAI-unsigned.ipa
+          ls -lh FOMOAI-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FOMOAI-unsigned-ipa
+          path: out/FOMOAI-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

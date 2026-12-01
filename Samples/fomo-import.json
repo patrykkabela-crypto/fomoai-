@@ -1,0 +1,59 @@
+{
+  "traders": [
+    {
+      "name": "Maya Chen",
+      "handle": "@mayac",
+      "strategy": "Momentum",
+      "bio": "Swing trader focused on large-cap tech.",
+      "ytd_return": 0.42,
+      "month_return": 0.11,
+      "win_rate": 0.61,
+      "max_drawdown": 0.18,
+      "risk_score": 3,
+      "symbols": ["NVDA", "AAPL", "MSFT"],
+      "trades": [
+        {
+          "symbol": "NVDA",
+          "side": "buy",
+          "qty": 12,
+          "price": 121.4,
+          "date": "2026-11-24T14:31:00Z"
+        },
+        {
+          "symbol": "AAPL",
+          "side": "buy",
+          "qty": 25,
+          "price": 242.5,
+          "date": "2026-11-25T15:02:00Z"
+        },
+        {
+          "symbol": "MSFT",
+          "side": "sell",
+          "qty": 8,
+          "price": 438.1,
+          "date": "2026-11-26T16:45:00Z"
+        }
+      ]
+    },
+    {
+      "name": "Dev Patel",
+      "handle": "@devtrades",
+      "strategy": "Mean reversion",
+      "bio": "Buys dips in liquid names, quick exits.",
+      "ytd_return": 0.19,
+      "month_return": 0.04,
+      "win_rate": 0.56,
+      "max_drawdown": 0.09,
+      "risk_score": 2,
+      "trades": [
+        {
+          "symbol": "AMD",
+          "side": "buy",
+          "qty": 30,
+          "price": 146.2,
+          "date": "2026-11-27T18:10:00Z"
+        }
+      ]
+    }
+  ]
+}
