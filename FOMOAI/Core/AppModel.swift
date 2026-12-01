@@ -89,6 +89,11 @@ final class AppModel {
         didSet { Persist.save(discoveredTraders, key: StoreKey.discovered) }
     }
 
+    /// Copy real wallets or let the AI bot trade by itself.
+    var botEngine: BotEngine {
+        didSet { UserDefaults.standard.set(botEngine.rawValue, forKey: StoreKey.botEngine) }
+    }
+
     // MARK: - Live state
 
     var traders: [Trader] = []
@@ -100,6 +105,10 @@ final class AppModel {
     var equityHistory: [EquityPoint] = []
     var marketClock: MarketClock?
     var lastPlan: AllocationPlan?
+    var aiDecisions: [AIDecision] = []
+    var aiSummary = ""
+    var aiSource = ""
+    var isRunningAI = false
     var advisorText: String?
     var advisorSource: String?
     var lastError: String?
@@ -117,6 +126,7 @@ final class AppModel {
     @ObservationIgnored private var cycleTask: Task<Void, Never>?
     @ObservationIgnored private var handledTradeIDs: [String] = []
     @ObservationIgnored private var lastPoll = Date.now
+    @ObservationIgnored private var lastAICycle = Date.distantPast
     @ObservationIgnored private var dayStamp = ""
     @ObservationIgnored private var hasBootstrapped = false
     @ObservationIgnored private var cryptoPairs: Set<String> = []
@@ -149,6 +159,8 @@ final class AppModel {
         settings = storedSettings
         followConfigs = storedFollows
         connectorMode = storedMode
+        botEngine = UserDefaults.standard.string(forKey: StoreKey.botEngine)
+            .flatMap(BotEngine.init(rawValue:)) ?? .copy
         aiConfig = storedAI
         bridgeConfig = storedBridge
         importedTraders = storedImportedTraders
@@ -205,6 +217,9 @@ final class AppModel {
 
     var statusLine: String {
         if !isConfigured { return "Connect Alpaca to start copying" }
+        if botEngine == .ai {
+            return settings.dryRun ? "AI bot · simulation" : "AI bot · live"
+        }
         if settings.dryRun { return "Simulation · \(followedTraders.count) traders followed" }
         return "Live · \(followedTraders.count) traders followed"
     }
@@ -250,8 +265,12 @@ final class AppModel {
     private func tick() async {
         guard isConfigured else { return }
         await refreshAccount()
-        if settings.enabled {
+        guard settings.enabled else { return }
+        switch botEngine {
+        case .copy:
             await runCopyCycle()
+        case .ai:
+            await runAIBotCycle()
         }
     }
 
@@ -764,6 +783,230 @@ final class AppModel {
             appendEvent(
                 trade,
                 traderName: traderName,
+                status: .failed,
+                requested: notional,
+                executed: 0,
+                message: error.localizedDescription
+            )
+        }
+    }
+
+    // MARK: - AI bot engine
+
+    /// Reads real Alpaca candles, asks the AI (or the momentum fallback) for a
+    /// plan, then sends at most three risk-checked crypto orders.
+    func runAIBotCycle(manual: Bool = false) async {
+        guard manual || botEngine == .ai else { return }
+        guard !isRunningAI else { return }
+        guard isConfigured, let client = alpacaClient() else {
+            if manual { showToast("Connect Alpaca first.") }
+            return
+        }
+        if !manual, Date.now.timeIntervalSince(lastAICycle) < 300 { return }
+
+        isRunningAI = true
+        defer { isRunningAI = false }
+        ensureDay()
+
+        if account == nil { await refreshAccount() }
+        guard let account, account.equity > 0 else {
+            if manual { showToast("Could not load your Alpaca account.") }
+            return
+        }
+        if haltedForDay {
+            if manual { showToast("Daily loss limit reached; the bot is paused.") }
+            return
+        }
+
+        lastAICycle = .now
+
+        if Date.now.timeIntervalSince(cryptoPairsFetchedAt) > 3_600,
+           let pairs = try? await client.cryptoAssets(), !pairs.isEmpty {
+            cryptoPairs = pairs
+            cryptoPairsFetchedAt = .now
+        }
+
+        let symbols = AIBot.universe.filter { pair in
+            cryptoPairs.isEmpty || cryptoPairs.contains(SymbolMapper.normalized(pair))
+        }
+        guard !symbols.isEmpty else {
+            aiSummary = "None of the AI pairs are tradable on this Alpaca account."
+            aiSource = "Market data"
+            if manual { showToast(aiSummary) }
+            return
+        }
+
+        let closes: [String: [Double]]
+        do {
+            closes = try await client.cryptoBars(symbols: symbols)
+        } catch {
+            aiSummary = "Could not load candles: \(error.localizedDescription)"
+            aiSource = "Market data"
+            if manual { showToast("Could not load market data.") }
+            return
+        }
+
+        let markets = AIBot.markets(from: closes)
+        guard !markets.isEmpty else {
+            aiSummary = "Not enough candles to make a call yet."
+            aiSource = "Market data"
+            if manual { showToast(aiSummary) }
+            return
+        }
+
+        let plan = await AIBot.decide(
+            markets: markets,
+            positions: positions,
+            equity: account.equity,
+            settings: settings,
+            config: aiConfig,
+            key: aiKey
+        )
+
+        aiDecisions = plan.decisions
+        aiSummary = plan.summary
+        aiSource = plan.source
+
+        guard !plan.decisions.isEmpty else {
+            if manual { showToast(plan.summary) }
+            return
+        }
+
+        let quotes = Dictionary(uniqueKeysWithValues: markets.map { ($0.symbol, $0.price) })
+
+        for decision in plan.decisions {
+            if dailyTrades >= settings.maxTradesPerDay {
+                logSystem("AI bot hit the daily trade cap (\(settings.maxTradesPerDay)).")
+                break
+            }
+            await executeAI(decision, price: quotes[decision.symbol] ?? 0, client: client, account: account)
+        }
+
+        await refreshAccount()
+        if manual { showToast("AI cycle finished.") }
+    }
+
+    private func executeAI(_ decision: AIDecision, price: Double, client: AlpacaClient, account: AccountSnapshot) async {
+        let trade = TraderTrade(
+            id: UUID().uuidString,
+            traderID: AIBot.traderID,
+            symbol: decision.symbol,
+            side: decision.action.side,
+            quantity: 0,
+            price: price,
+            executedAt: .now,
+            note: decision.reason
+        )
+
+        func skip(_ message: String) {
+            appendEvent(
+                trade,
+                traderName: AIBot.traderName,
+                status: .skipped,
+                requested: 0,
+                executed: 0,
+                message: message
+            )
+        }
+
+        guard price > 0 else { skip("No price for \(decision.symbol)."); return }
+        if !settings.allowedSymbols.isEmpty && !settings.allowedSymbols.contains(decision.symbol) {
+            skip("\(decision.symbol) is not on your allow list.")
+            return
+        }
+        if settings.blockedSymbols.contains(decision.symbol) {
+            skip("\(decision.symbol) is blocked.")
+            return
+        }
+
+        let position = positions.first {
+            SymbolMapper.normalized($0.symbol) == SymbolMapper.normalized(decision.symbol)
+        }
+
+        var notional: Double
+        if decision.action == .buy {
+            notional = account.equity * decision.weight
+            if let position {
+                notional = min(notional, account.equity * settings.maxPositionPercent - position.marketValue)
+            }
+            notional = min(notional, account.equity * settings.maxTotalExposure - totalExposure)
+            notional = min(notional, account.buyingPower)
+        } else {
+            guard let position, position.qty > 0 else {
+                skip("No \(decision.symbol) position to close.")
+                return
+            }
+            notional = position.marketValue * min(max(decision.weight, 0.05), 1)
+        }
+
+        notional = (max(notional, 0) * 100).rounded() / 100
+        guard notional >= settings.minTradeNotional else {
+            skip("AI size \(Fmt.money(notional)) is below the \(Fmt.money(settings.minTradeNotional)) minimum.")
+            return
+        }
+
+        if settings.dryRun {
+            appendEvent(
+                trade,
+                traderName: AIBot.traderName,
+                status: .dryRun,
+                requested: notional,
+                executed: notional,
+                message: "AI would \(decision.action.label.lowercased()) \(decision.symbol) for \(Fmt.money(notional)). \(decision.reason)"
+            )
+            dailyTrades += 1
+            mergeSignals([trade])
+            return
+        }
+
+        do {
+            let orderID: String
+            if decision.action == .buy {
+                let qty = SymbolMapper.cryptoQuantity(notional: notional, price: price)
+                guard qty > 0 else {
+                    skip("Could not size that order.")
+                    return
+                }
+                orderID = try await client.submitQuantityOrder(symbol: decision.symbol, side: .buy, qty: qty)
+            } else {
+                guard let position else {
+                    skip("No position to sell.")
+                    return
+                }
+                let fraction = min(max(decision.weight, 0.05), 1)
+                let rawQty = position.qty * fraction
+                let qty = min(position.qty, (rawQty * 100_000_000).rounded(.down) / 100_000_000)
+                guard qty > 0 else {
+                    skip("Calculated sell quantity was zero.")
+                    return
+                }
+                orderID = try await client.submitQuantityOrder(symbol: decision.symbol, side: .sell, qty: qty)
+            }
+
+            appendEvent(
+                trade,
+                traderName: AIBot.traderName,
+                status: .executed,
+                requested: notional,
+                executed: notional,
+                message: "AI \(decision.action.label.lowercased()) \(decision.symbol) · \(decision.reason)",
+                orderID: orderID
+            )
+            dailyTrades += 1
+            mergeSignals([trade])
+
+            if notificationsEnabled {
+                Task {
+                    await Notifier.send(
+                        title: "AI bot \(decision.action.label.lowercased()) \(decision.symbol)",
+                        body: "\(Fmt.money(notional)) · \(decision.reason)"
+                    )
+                }
+            }
+        } catch {
+            appendEvent(
+                trade,
+                traderName: AIBot.traderName,
                 status: .failed,
                 requested: notional,
                 executed: 0,

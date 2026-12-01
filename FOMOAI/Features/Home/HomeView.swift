@@ -265,9 +265,9 @@ struct HomeView: View {
         return VStack(spacing: 13) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Copy engine")
+                    Text("Trading engine")
                         .font(.system(size: 15, weight: .bold, design: .rounded))
-                    Text(model.settings.enabled ? "Watching \(model.followedTraders.count) traders" : "Paused")
+                    Text(engineSubtitle(model))
                         .font(.system(size: 11))
                         .foregroundStyle(Color.textSecondary)
                 }
@@ -276,6 +276,13 @@ struct HomeView: View {
                     .labelsHidden()
                     .tint(.lime)
             }
+
+            Picker("Engine", selection: $bound.botEngine) {
+                ForEach(BotEngine.allCases) { engine in
+                    Text(engine.title).tag(engine)
+                }
+            }
+            .pickerStyle(.segmented)
 
             DividerLine()
 
@@ -293,20 +300,41 @@ struct HomeView: View {
                     .tint(.lime)
             }
 
-            Button {
-                Task { await model.runCopyCycle(manual: true) }
-            } label: {
-                HStack(spacing: 8) {
-                    if model.isRunningCycle {
-                        ProgressView().tint(Color.appBG)
-                    } else {
-                        Image(systemName: "arrow.clockwise")
-                    }
-                    Text(model.isRunningCycle ? "Copying…" : "Run copy cycle now")
-                }
+            if model.botEngine == .ai {
+                aiPlanSection
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(model.isRunningCycle)
+
+            if model.botEngine == .ai {
+                Button {
+                    Task { await model.runAIBotCycle(manual: true) }
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.isRunningAI {
+                            ProgressView().tint(Color.appBG)
+                        } else {
+                            Image(systemName: "brain.head.profile")
+                        }
+                        Text(model.isRunningAI ? "Thinking…" : "Run AI cycle now")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.isRunningAI)
+            } else {
+                Button {
+                    Task { await model.runCopyCycle(manual: true) }
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.isRunningCycle {
+                            ProgressView().tint(Color.appBG)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        Text(model.isRunningCycle ? "Copying…" : "Run copy cycle now")
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.isRunningCycle)
+            }
 
             if model.settings.dryRun {
                 if model.isConfigured {
@@ -330,6 +358,61 @@ struct HomeView: View {
             }
         }
         .card()
+    }
+
+    private func engineSubtitle(_ model: AppModel) -> String {
+        guard model.settings.enabled else { return "Paused" }
+        switch model.botEngine {
+        case .copy:
+            return "Watching \(model.followedTraders.count) traders"
+        case .ai:
+            return model.isConfigured ? "Reads the market every 5 min" : "Connect Alpaca to start"
+        }
+    }
+
+    private var aiPlanSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("LATEST AI CALL")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .tracking(0.8)
+                    .foregroundStyle(Color.textSecondary)
+                Spacer()
+                if !model.aiSource.isEmpty {
+                    Text(model.aiSource)
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.textSecondary.opacity(0.8))
+                }
+            }
+
+            if model.aiSummary.isEmpty {
+                Text("No cycle yet. The bot will read real candles and pick its own trades.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.textSecondary)
+            } else {
+                Text(model.aiSummary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                ForEach(model.aiDecisions) { decision in
+                    HStack(spacing: 8) {
+                        Text(decision.action.label.uppercased())
+                            .font(.system(size: 9, weight: .heavy, design: .rounded))
+                            .foregroundStyle(decision.action == .buy ? Color.positive : Color.negative)
+                            .frame(width: 38, alignment: .leading)
+                        Text(decision.symbol)
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                        Text(String(format: "%.0f%%", decision.weight * 100))
+                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.textSecondary)
+                        Spacer()
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.cardAlt))
     }
 
     // MARK: - Positions

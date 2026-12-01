@@ -121,7 +121,42 @@ struct AlpacaClient {
         return try await submit(body)
     }
 
+    /// Hourly closes for a batch of crypto pairs, oldest first. Used by the AI
+    /// bot for its market read; equities are not part of the AI universe.
+    func cryptoBars(symbols: [String], timeframe: String = "1Hour", limit: Int = 48) async throws -> [String: [Double]] {
+        guard !symbols.isEmpty else { return [:] }
+        let req = try dataRequest(
+            path: "v1beta3/crypto/us/bars",
+            query: [
+                URLQueryItem(name: "symbols", value: symbols.joined(separator: ",")),
+                URLQueryItem(name: "timeframe", value: timeframe),
+                URLQueryItem(name: "limit", value: String(limit))
+            ]
+        )
+        let dto: CryptoBarsDTO = try await send(req)
+        return (dto.bars ?? [:]).mapValues { $0.map(\.close.value) }
+    }
+
     // MARK: - Internals
+
+    private var dataBaseURL: URL {
+        URL(string: "https://data.alpaca.markets")!
+    }
+
+    private func dataRequest(path: String, query: [URLQueryItem]) throws -> URLRequest {
+        guard credentials.isComplete else { throw AlpacaError.missingCredentials }
+        guard var components = URLComponents(url: dataBaseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
+            throw AlpacaError.badURL
+        }
+        components.queryItems = query
+        guard let url = components.url else { throw AlpacaError.badURL }
+
+        var req = URLRequest(url: url)
+        req.setValue(credentials.keyID, forHTTPHeaderField: "APCA-API-KEY-ID")
+        req.setValue(credentials.secret, forHTTPHeaderField: "APCA-API-SECRET-KEY")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        return req
+    }
 
     private func submit(_ body: OrderRequest) async throws -> String {
         var req = try request(path: "v2/orders", method: "POST")
@@ -239,6 +274,18 @@ private struct ClockDTO: Decodable {
 
 private struct OrderDTO: Decodable {
     let id: String
+}
+
+private struct CryptoBarsDTO: Decodable {
+    let bars: [String: [CryptoBarDTO]]?
+}
+
+private struct CryptoBarDTO: Decodable {
+    let close: FlexDouble
+
+    enum CodingKeys: String, CodingKey {
+        case close = "c"
+    }
 }
 
 private struct AssetDTO: Decodable {

@@ -54,6 +54,35 @@ enum ConnectorMode: String, Codable, CaseIterable, Hashable, Identifiable {
     }
 }
 
+/// What the engine does every cycle. Copy mirrors real wallets; AI reads the
+/// market itself and decides what to trade.
+enum BotEngine: String, Codable, CaseIterable, Hashable, Identifiable {
+    case copy, ai
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .copy: return "Copy traders"
+        case .ai: return "AI bot"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .copy: return "Mirror the fills of the wallets you follow."
+        case .ai: return "The bot reads real candles and picks its own longs."
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .copy: return "person.2.fill"
+        case .ai: return "brain.head.profile"
+        }
+    }
+}
+
 enum CopyStatus: String, Codable, Hashable {
     case executed, dryRun, skipped, failed
 

@@ -52,6 +52,7 @@ enum StoreKey {
     static let wallets = "fomo.wallets"
     static let discovered = "fomo.hl.discovered"
     static let discoveredAt = "fomo.hl.discovered.at"
+    static let botEngine = "fomo.bot.engine"
 }
 
 // MARK: - Keychain

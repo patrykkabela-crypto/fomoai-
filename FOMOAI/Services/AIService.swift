@@ -314,7 +314,7 @@ enum AIService {
 
     // MARK: - Cloud
 
-    private static func complete(system: String, user: String, config: AIConfig, key: String) async throws -> String {
+    static func complete(system: String, user: String, config: AIConfig, key: String) async throws -> String {
         let base = config.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard let url = URL(string: base + "/chat/completions") else { throw AIError.badURL }

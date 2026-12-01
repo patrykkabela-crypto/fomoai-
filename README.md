@@ -1,13 +1,15 @@
 # FOMO AI
 
-A native iOS copy-trading app for FOMO traders. It watches real wallets, mirrors
-the fills it can express on Alpaca, and enforces its own risk limits before any
-order leaves the device.
+A native iOS trading bot for FOMO. It either mirrors real FOMO trader wallets
+(Hyperliquid fills → Alpaca) or trades on its own from live candles, and it
+enforces its own risk limits before any order leaves the device.
 
 - **SwiftUI**, iOS 17+, `@Observable` / `@Bindable`
 - **Broker:** Alpaca (paper by default, live optional)
-- **Data:** Hyperliquid's public info API
+- **Data:** Hyperliquid's public info API + Alpaca market data
 - **AI:** any OpenAI-compatible endpoint, with a deterministic on-device fallback
+- **No mock data by default** — the demo feed is an opt-in sandbox at the bottom
+  of the source picker
 
 ---
 
@@ -103,6 +105,35 @@ Every signal passes through the same gate before an order:
 - dry-run mode (on by default) that logs simulated copies
 - backlog clamp: after the app has been asleep, only fills from the last
   15 minutes are eligible, capped at 8 copies per cycle
+
+---
+
+## AI bot mode (no traders involved)
+
+The engine switch on the Home tab has two modes:
+
+| Mode | What it does |
+| --- | --- |
+| **Copy traders** | Mirrors the fills of the wallets you follow (above). |
+| **AI bot** | Reads real Alpaca hourly candles for `BTC ETH SOL LINK AVAX LTC DOGE XRP`, decides on its own, and trades under the same risk limits. |
+
+Every 5 minutes (or on **Run AI cycle now**) the bot:
+
+1. Pulls the last 48 hourly closes per pair from
+   `data.alpaca.markets/v1beta3/crypto/us/bars`.
+2. Computes 6h vs 24h averages, 24h change, and hourly volatility.
+3. Asks your OpenAI-compatible model for strict JSON (`buy` = share of equity,
+   `sell` = share of the position), capped at 3 picks, long-only.
+4. With no AI key it still runs a deterministic momentum fallback, so the engine
+   is never a dead button.
+
+Guardrails specific to the AI bot: it never shorts, never repeats a symbol in a
+cycle, only trades pairs Alpaca actually lists, respects the allow/block lists,
+sits out when the daily-loss kill switch is on, and logs every decision —
+including skips — as an event.
+
+The AI never touches Solana tokens or the FOMO app itself; it trades what the
+broker can execute.
 
 ---
 

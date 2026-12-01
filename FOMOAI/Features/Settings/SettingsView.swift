@@ -39,7 +39,7 @@ struct SettingsView: View {
                 } header: {
                     sectionHeader("FOMO")
                 } footer: {
-                    Text("Watch FOMO trader wallets through Hyperliquid's public data, use the demo feed, import trades, or point the app at your own bridge.")
+                    Text("Copy real FOMO trader wallets on Hyperliquid, let the AI bot trade on its own, import trades, or point the app at your own bridge.")
                         .font(.system(size: 10))
                 }
 
